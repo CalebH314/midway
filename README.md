@@ -3,7 +3,7 @@
 A full-scale 3D arcade and sports bar that runs entirely in one HTML file. No build
 step, no backend, no dependencies at runtime.
 
-**Play it:** https://YOUR-USERNAME.github.io/midway/
+**Play it:** https://calebh314.github.io/midway/
 
 ## What's in here
 
