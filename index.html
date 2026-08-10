@@ -8701,14 +8701,7 @@ function updateCrowd(dt) {
        fell until they reassemble. Neither belongs in the normal wander logic. */
     if (p.isCop || p.removed) continue;
     if (p.phase === 'approach') continue;   // updateApproaches() owns this one
-    if (p.ghost > 0) {
-      p.g.position.set(p.x, .18 + Math.sin(performance.now() / 700 + p.gait) * .12, p.z);
-      p.g.rotation.y += dt * .35;
-      const ud1 = p.g.userData;
-      ud1.legs[0].rotation.x = ud1.legs[1].rotation.x = .25;
-      ud1.arms[0].rotation.x = ud1.arms[1].rotation.x = -.5;
-      continue;
-    }
+    if (p.ghost > 0) { poseGhost(p, dt); continue; }
     /* mid-conversation they stand still and give you their attention; updateChat()
        owns their facing, so nothing here may move or re-aim them. */
     if (p.phase === 'talk') {
@@ -9080,25 +9073,122 @@ function updateOrdnance(dt) {
   }
 }
 
-/* ---- being a ghost -------------------------------------------------------------- */
+/* ---- being a ghost --------------------------------------------------------------
+   Tinting the person translucent just read as "blue person". A ghost wants the
+   actual silhouette: a rounded sheet with a hollow face, no legs, and a tattered
+   hem that ripples underneath it. So the body is hidden outright and this is put
+   in its place. */
+function makeGhostForm() {
+  const g = new THREE.Group();
+  /* its own material per ghost, so they shimmer out of step with each other */
+  const sheet = new THREE.MeshStandardMaterial({
+    color: 0xdff4ff, transparent: true, opacity: .40, roughness: .04, metalness: 0,
+    emissive: 0x6fd0ff, emissiveIntensity: .9, depthWrite: false,
+    side: THREE.DoubleSide });
+  const hollow = new THREE.MeshBasicMaterial({
+    color: 0x0a1a2a, transparent: true, opacity: .82, toneMapped: false, depthWrite: false });
+
+  /* domed head running down into the shoulders */
+  const head = sph(.29, 0, 1.30, 0, sheet); head.scale.set(1, 1.14, .96); g.add(head);
+  g.add(cyl(.285, .42, 0, 1.06, 0, sheet, 18));
+  const shoulder = sph(.30, 0, 1.03, 0, sheet); shoulder.scale.set(1, .7, .98); g.add(shoulder);
+
+  /* the hem: tapering segments that ripple, ending in the classic scalloped fringe */
+  const tail = [];
+  for (let i = 0; i < 4; i++) {
+    const seg = new THREE.Group();
+    seg.position.y = -.17;                       // each hangs off the one above
+    const r = .285 - i * .035;
+    seg.add(cyl(r, .19, 0, -.095, 0, sheet, 16));
+    tail.push(seg);
+  }
+  /* chain them so a sway at the top carries all the way down */
+  let parent = g;
+  const anchor = new THREE.Group(); anchor.position.y = .92; g.add(anchor); parent = anchor;
+  for (const seg of tail) { parent.add(seg); parent = seg; }
+  /* scalloped bottom hanging off the last segment */
+  const fringe = [];
+  for (let i = 0; i < 5; i++) {
+    const a = i / 5 * TAU;
+    const lobe = sph(.072, Math.cos(a) * .12, -.19, Math.sin(a) * .12, sheet);
+    lobe.scale.y = 1.35;
+    tail[tail.length - 1].add(lobe);
+    fringe.push(lobe);
+  }
+
+  /* hollow face — two eyes and an open mouth, floating just off the surface */
+  const face = new THREE.Group(); face.position.set(0, 1.30, .245); g.add(face);
+  for (const sx of [-1, 1]) {
+    const eye = sph(.055, sx * .095, .03, 0, hollow);
+    eye.scale.set(.85, 1.35, .6); face.add(eye);
+  }
+  const mouth = sph(.052, 0, -.10, 0, hollow);
+  mouth.scale.set(.8, 1.15, .6); face.add(mouth);
+
+  /* two stubby trailing arms, and the aura that sells it */
+  const arms = [];
+  for (const sx of [-1, 1]) {
+    const arm = new THREE.Group(); arm.position.set(sx * .27, 1.06, 0); g.add(arm);
+    const nub = cyl(.062, .22, 0, -.11, 0, sheet, 10);
+    arm.add(nub); arms.push(arm);
+  }
+  g.add(glow(0x8fe0ff, 2.1, 0, 1.05, 0, .30));
+  g.add(glow(0xffffff, 1.0, 0, 1.28, .1, .22));
+
+  g.userData = { sheet, tail, fringe, arms, face, phase: rand(0, TAU) };
+  return g;
+}
+
 function ghostPerson(p) {
   p.ghost = GHOST_TIME;
-  p.g.traverse(o => {
-    if (!o.isMesh || !o.material) return;
-    o.userData.wasMat = o.material;
-    o.material = GHOST_MAT;
-  });
+  /* Hide the body rather than recolouring it — a ghost is a different shape.
+     The sheet itself must never end up in this list: on a second death it would
+     be hidden and then re-shown by unghostPerson, leaving them permanently
+     wearing it. */
+  p.bodyHidden = p.g.children.filter(c => c !== p.ghostForm);
+  for (const c of p.bodyHidden) c.visible = false;
+  if (!p.ghostForm) { p.ghostForm = makeGhostForm(); p.g.add(p.ghostForm); }
+  p.ghostT = 0;
+  p.ghostForm.visible = true;
   if (chat && chat.p === p) endChat();
 }
-const GHOST_MAT = new THREE.MeshStandardMaterial({
-  color: 0xbfe8ff, transparent: true, opacity: .34, roughness: .1,
-  emissive: 0x2a5a7a, emissiveIntensity: .6, depthWrite: false });
 
 function unghostPerson(p) {
   p.ghost = 0;
-  p.g.traverse(o => {
-    if (o.isMesh && o.userData.wasMat) { o.material = o.userData.wasMat; o.userData.wasMat = null; }
+  if (p.ghostForm) p.ghostForm.visible = false;
+  if (p.bodyHidden) { for (const c of p.bodyHidden) c.visible = true; p.bodyHidden = null; }
+}
+
+/** drift, ripple and shimmer — called every frame while somebody is a ghost */
+function poseGhost(p, dt) {
+  const f = p.ghostForm;
+  if (!f) return;
+  /* time is accumulated from dt rather than read off the wall clock, so the motion
+     is frame-rate independent and actually reproducible under test */
+  p.ghostT = (p.ghostT || 0) + dt;
+  const t = p.ghostT;
+  const ud = f.userData, ph = ud.phase;
+  /* float clear of the floor and bob */
+  p.g.position.set(p.x, .34 + Math.sin(t * 1.4 + ph) * .13, p.z);
+  p.g.rotation.y += dt * .5;
+  /* lean into the drift a touch */
+  f.rotation.z = Math.sin(t * .9 + ph) * .07;
+  f.rotation.x = Math.cos(t * .7 + ph) * .05;
+  /* the hem ripples, each segment lagging the one above it */
+  ud.tail.forEach((seg, i) => {
+    seg.rotation.z = Math.sin(t * 2.6 + ph + i * .8) * (.10 + i * .045);
+    seg.rotation.x = Math.cos(t * 2.2 + ph + i * .8) * (.08 + i * .04);
   });
+  ud.fringe.forEach((lobe, i) => {
+    lobe.position.y = -.19 + Math.sin(t * 3.4 + ph + i * 1.2) * .045;
+  });
+  /* arms waft */
+  ud.arms.forEach((arm, i) => {
+    arm.rotation.z = (i ? -1 : 1) * (.35 + Math.sin(t * 1.8 + ph + i) * .22);
+    arm.rotation.x = Math.sin(t * 1.5 + ph + i * 2) * .18;
+  });
+  /* and the whole thing fades in and out slightly */
+  ud.sheet.opacity = .34 + Math.sin(t * 1.1 + ph) * .09;
 }
 
 function ghostPlayer() {
