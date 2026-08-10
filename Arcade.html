@@ -41,6 +41,29 @@ canvas#view{position:fixed;inset:0;display:block}
 #reticle:before{left:50%;top:50%;width:3px;height:3px;margin:-1.5px 0 0 -1.5px;border-radius:50%}
 #reticle.near{transform:scale(1.5);opacity:1}
 
+/* holding an explosive swaps the dot for a proper throwing crosshair, tinted to
+   whatever is in your hand, so you can tell at a glance that you're armed */
+#reticle.armed{opacity:1;width:34px;height:34px;margin:-17px 0 0 -17px}
+#reticle.armed:before{width:0;height:0;margin:0;border-radius:0;
+  left:50%;top:50%;transform:translate(-50%,-50%);
+  box-shadow:none;background:none;
+  border:2px solid currentColor;border-radius:50%;
+  width:14px;height:14px;margin:-7px 0 0 -7px}
+#reticle.armed:after{left:50%;top:50%;width:2px;height:34px;margin:-17px 0 0 -1px;
+  background:currentColor;
+  -webkit-mask:linear-gradient(#000 0 22%,transparent 22% 78%,#000 78% 100%);
+          mask:linear-gradient(#000 0 22%,transparent 22% 78%,#000 78% 100%)}
+/* the horizontal half of the cross, plus a live count of what's left */
+#reticle .cross{position:absolute;left:50%;top:50%;width:34px;height:2px;
+  margin:-1px 0 0 -17px;background:currentColor;display:none;
+  -webkit-mask:linear-gradient(90deg,#000 0 22%,transparent 22% 78%,#000 78% 100%);
+          mask:linear-gradient(90deg,#000 0 22%,transparent 22% 78%,#000 78% 100%)}
+#reticle.armed .cross{display:block}
+#reticle .ammo{position:absolute;left:50%;top:22px;transform:translateX(-50%);
+  font-size:10px;font-weight:900;letter-spacing:1px;color:currentColor;
+  text-shadow:0 0 6px #000;display:none;white-space:nowrap}
+#reticle.armed .ammo{display:block}
+
 #prompt{position:absolute;left:50%;top:60%;transform:translateX(-50%);
   background:rgba(8,4,20,.86);border:2px solid #ffd24a;border-radius:12px;padding:11px 20px;
   box-shadow:0 0 20px rgba(255,210,74,.35);white-space:nowrap;text-align:center;line-height:1.45}
@@ -87,6 +110,17 @@ canvas#view.ghosted{filter:grayscale(1) contrast(1.15) brightness(.92)}
 #copline .who{font-size:12px;letter-spacing:3px;font-weight:900;color:#5aa8ff;
   text-transform:uppercase;margin-bottom:5px}
 #copline .txt{font-size:17px;font-weight:700;line-height:1.45}
+#copline .said{font-size:13.5px;font-style:italic;opacity:.6;margin-bottom:5px;
+  padding-left:11px;border-left:2px solid rgba(255,255,255,.28)}
+#copline .said.hide{display:none}
+#coplineOpts{margin-top:10px;display:flex;flex-direction:column;gap:5px}
+#coplineOpts button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;
+  background:rgba(255,255,255,.06);color:#fff;border:1px solid rgba(255,255,255,.18);
+  border-radius:8px;padding:7px 11px;font:inherit;font-size:14px;cursor:pointer;
+  pointer-events:auto;transition:background .12s,border-color .12s}
+#coplineOpts button:hover{background:rgba(255,255,255,.13);border-color:#5aa8ff}
+#coplineOpts button b{flex:0 0 19px;height:19px;line-height:19px;text-align:center;
+  background:rgba(255,255,255,.16);border-radius:5px;font-size:11px;font-weight:900}
 
 /* the lose screen */
 #busted{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;
@@ -228,7 +262,7 @@ canvas#view.ghosted{filter:grayscale(1) contrast(1.15) brightness(.92)}
     <div class="chip credits"><span class="ic">🎮</span><b id="uiCredits">0</b></div>
     <div class="chip tix"><span class="ic">🎟️</span><b id="uiTix">0</b></div>
   </div>
-  <div id="reticle"></div>
+  <div id="reticle"><i class="cross"></i><i class="ammo"></i></div>
   <div id="prompt" class="hide"></div>
   <div id="toast" class="off"></div>
   <div id="gtitle" class="hide"><h2></h2><p></p></div>
@@ -242,7 +276,10 @@ canvas#view.ghosted{filter:grayscale(1) contrast(1.15) brightness(.92)}
   </div>
   <div id="armed" class="hide"></div>
   <div id="copline" class="hide">
-    <div class="who"></div><div class="txt"></div>
+    <div class="who"></div>
+    <div class="said hide"></div>
+    <div class="txt"></div>
+    <div id="coplineOpts"></div>
   </div>
   <div id="chat" class="hide">
     <div class="who"></div>
@@ -1630,6 +1667,7 @@ const ui = {
   tix:      document.getElementById('uiTix'),
   prompt:   document.getElementById('prompt'),
   reticle:  document.getElementById('reticle'),
+  ammo:     document.querySelector('#reticle .ammo'),
   toast:    document.getElementById('toast'),
   zone:     document.getElementById('zone'),
   gtitle:   document.getElementById('gtitle'),
@@ -1651,7 +1689,9 @@ const ui = {
   busted:   document.getElementById('busted'),
   copline:  document.getElementById('copline'),
   coplineWho:  document.querySelector('#copline .who'),
-  coplineText: document.querySelector('#copline .txt')
+  coplineText: document.querySelector('#copline .txt'),
+  coplineSaid: document.querySelector('#copline .said'),
+  coplineOpts: document.getElementById('coplineOpts')
 };
 
 function syncCard(bumpWhich) {
@@ -8923,6 +8963,7 @@ function smokeMachine(m) {
    the same integrator and the same launch as the real throw — so what you see is
    what you get rather than a decoration drawn nearby. */
 const THROW_PTS = 30;
+const PREVIEW_PT = V3();   // scratch vector so the preview doesn't allocate per step
 const throwArc = (() => {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * THROW_PTS), 3));
@@ -8952,7 +8993,9 @@ function updateThrowPreview() {
     for (let s = 0; s < SUB && !landed; s++) {
       vy -= 9.81 * DT;                       // gravity first — matches updateOrdnance
       x += vx * DT; y += vy * DT; z += vz * DT;
-      if (y <= .07) { y = .07; landed = true; }
+      /* stop on exactly what the bomb stops on, so the marker never promises a
+         landing spot on the far side of a wall it would actually hit */
+      if (ordImpact(PREVIEW_PT.set(x, y, z))) { if (y < .07) y = .07; landed = true; }
     }
   }
   throwArc.geometry.attributes.position.needsUpdate = true;
@@ -8967,20 +9010,44 @@ function updateThrowPreview() {
   }
 }
 
+/* A solid's `top` is its WALKABLE height — 0 just means "you can't climb this",
+   not "this reaches the ceiling". Treating 0 as infinite made bombs detonate in
+   mid-air above cabinets instead of arcing over them, so ordnance gets a sensible
+   ceiling: it clears anything shorter than a tall cabinet, but the room's own
+   perimeter walls still stop it at any height. */
+const ORD_CEIL = 2.0;
+
+/** did the bomb just hit a wall, a cabinet, or somebody? */
+function ordImpact(p) {
+  if (p.y <= .07) return true;                       // the floor
+  for (const s of solids) {                          // walls and cabinet footprints
+    if (p.x < s.x0 || p.x > s.x1 || p.z < s.z0 || p.z > s.z1) continue;
+    if (s.top) { if (p.y <= s.top) return true; continue; }
+    const roomWall = (s.x1 - s.x0) > 30 || (s.z1 - s.z0) > 30;
+    if (roomWall || p.y <= ORD_CEIL) return true;
+  }
+  for (const c of crowd) {                           // and people
+    if (c.removed || c.ghost > 0) continue;
+    if (p.y < 1.9 && Math.hypot(p.x - c.x, p.z - c.z) < .42) return true;
+  }
+  return false;
+}
+
 function updateOrdnance(dt) {
   updateThrowPreview();
-  /* thrown explosives arc, bounce once, then go off */
+  /* Thrown explosives go off the instant they touch anything — no bouncing around
+     the room first. The fuse is only a backstop for one lobbed into open space. */
   for (let i = liveOrd.length - 1; i >= 0; i--) {
     const o = liveOrd[i];
     o.vel.y -= 9.81 * dt;
     const p = o.mesh.position;
     p.x += o.vel.x * dt; p.y += o.vel.y * dt; p.z += o.vel.z * dt;
-    if (p.y < .07) { p.y = .07; o.vel.y *= -.35; o.vel.x *= .6; o.vel.z *= .6; sfx.bounce(.5); }
     o.mesh.rotation.x += dt * 6; o.mesh.rotation.z += dt * 4;
     o.fuse -= dt;
     /* blink faster as the fuse burns down */
     o.mesh.visible = o.fuse > .35 ? true : (Math.floor(o.fuse * 22) % 2 === 0);
-    if (o.fuse <= 0) {
+    if (ordImpact(p) || o.fuse <= 0) {
+      if (p.y < .07) p.y = .07;                      // don't blast from under the floor
       detonate(p.clone(), o.spec);
       ordRoot.remove(o.mesh);
       liveOrd.splice(i, 1);
@@ -9068,22 +9135,64 @@ function updateGhosts(dt) {
    Blow one up and that officer is gone for good.
 --------------------------------------------------------------------------------- */
 const COP = {
-  COUNT: 2,
+  COUNT: 2,               // two of them turn up to the override
   speed: 2.15,            // a shade faster than a guest, slower than a sprint
   grabRange: 1.5,         // how close counts as "on you"
   arrestTime: 3.0,        // seconds pinned before the night is over
-  speechTime: 2.9         // per line of the confrontation
+  speechTime: 3.4,        // how long a line hangs there if you say nothing
+  BACKUP_AT: 30,          // seconds of running before another one is called in
+  BACKUP_MAX: 3           // and how many extra bodies they'll ever send
 };
-const COP_SPEECH = [
-  "STOP RIGHT THERE.",
-  "Register four just logged a manual override. One thousand credits, no tickets in.",
-  "That is theft from the floor, and we have it on camera.",
-  "You can hand the card over now, or we do this the hard way.",
-  "Last chance… no? Right. YOU ARE UNDER ARREST."
+
+/* The confrontation is a real back-and-forth: each beat is a line from one of the
+   officers plus the things you can say to it. Which officer speaks alternates, so
+   it reads as two people working you over rather than one talking at you. */
+const COP_SCRIPT = [
+  { line: "STOP RIGHT THERE. Hands where I can see them.",
+    says: [
+      { t: "What's this about?",            reply: "Don't. You know exactly what this is about." },
+      { t: "I haven't done anything.",      reply: "The register disagrees, and the register doesn't lie." },
+      { t: "…", reply: "Nothing to say. Noted." }
+    ] },
+  { line: "Register four logged a manual override. One thousand credits, no tickets in.",
+    says: [
+      { t: "That machine's broken.",        reply: "It logged four arrow keys in sequence. That's not a fault, that's a person." },
+      { t: "Prove it was me.",              reply: "Camera above the kiosk. Your face, your card, our timestamp." },
+      { t: "Fine. It was me.",              reply: "At least you're honest. Doesn't change what happens next." }
+    ] },
+  { line: "That is theft from the floor. We take it seriously here.",
+    says: [
+      { t: "It's just an arcade.",          reply: "It's a business. Those tickets come out of someone's wages." },
+      { t: "I'll put it back.",             reply: "You'll do better than that. You'll hand the card over." },
+      { t: "What happens if I run?",        reply: "Then we chase you. And we don't get tired." }
+    ] },
+  { line: "Hand the card over now and this stops being a problem.",
+    says: [
+      { t: "Okay, here — take it.",         reply: "…You're still holding it. Try again." },
+      { t: "Not a chance.",                 reply: "Then you've made your choice." },
+      { t: "Come and get it.",              reply: "That's the spirit. Terrible decision, but that's the spirit." }
+    ] },
+  { line: "Last chance. No? Right. YOU ARE UNDER ARREST.",
+    says: [
+      { t: "Run.",                           reply: "GO ON THEN — AFTER HIM!" },
+      { t: "You'll never take me alive.",    reply: "It's an arcade, not a bank job. MOVE." }
+    ] }
 ];
 let wanted = false;        // has the override been used this run
 let copLine = 0, copLineT = 0, copsTalking = false;
+let copReply = null, copReplyT = 0, copSaidT = null;   // your line and their comeback
+let chaseT = 0, backupSent = 0;                        // how long you've been loose
 let arrestT = 0;
+
+/** officers on the floor at the same time must not share a name — two of them
+    reading you the riot act as "OFFICER REED" and "OFFICER REED" is nonsense */
+const COP_NAMES = ['OFFICER REED', 'OFFICER VANCE', 'OFFICER OKORO', 'OFFICER BRIGGS',
+                   'OFFICER HALE', 'OFFICER NWANKWO', 'OFFICER DIAZ', 'OFFICER FROST'];
+function copName() {
+  const taken = new Set(crowd.filter(c => c.isCop && !c.removed).map(c => c.name));
+  const free = COP_NAMES.filter(n => !taken.has(n));
+  return free.length ? pick(free) : pick(COP_NAMES);
+}
 
 /** dress a crowd person as an officer — same rig, different palette plus a cap */
 function makeCop(x, z) {
@@ -9101,7 +9210,7 @@ function makeCop(x, z) {
   const p = {
     g, x, z, yaw: 0, speed: COP.speed, phase: 'confront', t: 0, gait: rand(0, TAU),
     target: null, tx: x, tz: z, faceX: null, faceZ: null, scale: 1.04, cheer: 0,
-    name: pick(['OFFICER REED', 'OFFICER VANCE', 'OFFICER OKORO', 'OFFICER BRIGGS']),
+    name: copName(),
     type: { key: 'cop', tag: 'floor security',
             open: ['You know exactly why I am over here.'],
             at: ['Step away from %M.'],
@@ -9140,6 +9249,8 @@ function copDown(p) {
   if (!left) {
     /* nobody left to arrest you — the heat is off until you do it again */
     wanted = false; copsTalking = false; arrestT = 0;
+    chaseT = 0; backupSent = 0; copReply = null; copSaidT = null;
+    ui.copline.classList.add('hide'); ui.coplineOpts.innerHTML = '';
     ui.wanted.classList.add('hide');
     toast('YOU LOST THEM', 'HEAT IS OFF', '#7cff5a', 3);
   }
@@ -9148,6 +9259,8 @@ function copDown(p) {
 /** the whole night resets — this is the lose state */
 function arrested() {
   wanted = false; copsTalking = false; arrestT = 0;
+  chaseT = 0; backupSent = 0; copReply = null; copSaidT = null;
+  ui.copline.classList.add('hide'); ui.coplineOpts.innerHTML = '';
   for (const p of crowd.filter(c => c.isCop)) {
     crowdRoot.remove(p.g);
     crowd.splice(crowd.indexOf(p), 1);
@@ -9168,11 +9281,35 @@ function arrested() {
   setTimeout(() => ui.busted.classList.add('hide'), 5200);
 }
 
+ui.coplineOpts.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b || !copsTalking || copReply) return;
+  const beat = COP_SCRIPT[Math.min(copLine, COP_SCRIPT.length - 1)];
+  const o = beat.says[+b.dataset.i];
+  if (!o) return;
+  copSaidT = o.t; copReply = o.reply; copReplyT = 2.6;
+  sfx.beep(520);
+});
+
+/** advance the confrontation one beat; the last one starts the chase */
+function advanceCopBeat(cops) {
+  copLineT = 0; copSaidT = null; copReply = null;
+  copLine++;
+  if (copLine < COP_SCRIPT.length) { sfx.beep(300); return; }
+  copsTalking = false;
+  chaseT = 0; backupSent = 0;
+  ui.copline.classList.add('hide');
+  ui.coplineOpts.innerHTML = '';
+  ui.wanted.classList.remove('hide');
+  sfx.err();
+  toast('RUN.', 'THEY ARE COMING', '#ff2f4f', 2.6);
+}
+
 function updatePolice(dt) {
   const cops = crowd.filter(c => c.isCop && !c.removed);
   if (!cops.length) { arrestT = 0; return; }
 
-  /* ---- the confrontation: they walk up and say their piece first ---- */
+  /* ---- the confrontation: they walk up and have it out with you first ---- */
   if (copsTalking) {
     let allClose = true;
     for (const p of cops) {
@@ -9188,23 +9325,48 @@ function updatePolice(dt) {
       p.yaw = Math.atan2(player.pos.x - p.x, player.pos.z - p.z);
     }
     if (allClose) {
-      copLineT += dt;
-      if (copLineT >= COP.speechTime) {
-        copLineT = 0; copLine++;
-        if (copLine >= COP_SPEECH.length) {
-          copsTalking = false;
-          ui.copline.classList.add('hide');
-          ui.wanted.classList.remove('hide');
-          sfx.err();
-          toast('RUN.', 'THEY ARE COMING', '#ff2f4f', 2.6);
-        } else sfx.beep(300);
-      }
+      const beat = COP_SCRIPT[Math.min(copLine, COP_SCRIPT.length - 1)];
+      /* the two of them take turns, so it plays as a pair working you over */
+      const speaker = cops[copLine % cops.length];
       ui.copline.classList.remove('hide');
-      ui.coplineWho.textContent = cops[0].name;
-      ui.coplineText.textContent = COP_SPEECH[Math.min(copLine, COP_SPEECH.length - 1)];
+      ui.coplineWho.textContent = speaker.name;
+      /* copReply holds what you just said back, until the next beat lands */
+      ui.coplineText.textContent = copReply || beat.line;
+      ui.coplineOpts.innerHTML = copReply ? '' : beat.says
+        .map((o, i) => `<button data-i="${i}"><b>${i+1}</b>${o.t}</button>`).join('');
+
+      if (copReply) {
+        /* let their comeback sit for a moment, then move on */
+        copReplyT -= dt;
+        if (copReplyT <= 0) { copReply = null; advanceCopBeat(cops); }
+      } else {
+        copLineT += dt;
+        if (copLineT >= COP.speechTime) advanceCopBeat(cops);   // said nothing, they move on
+        for (let i = 0; i < beat.says.length; i++) {
+          if (!keys['Digit' + (i+1) + '_p']) continue;
+          keys['Digit' + (i+1) + '_p'] = false;
+          copSaidT = beat.says[i].t;
+          copReply = beat.says[i].reply;
+          copReplyT = 2.6;
+          sfx.beep(520);
+          break;
+        }
+      }
+      ui.coplineSaid.textContent = copSaidT ? 'you: ' + copSaidT : '';
+      ui.coplineSaid.classList.toggle('hide', !copSaidT);
     }
     poseCops(cops, dt);
     return;
+  }
+
+  /* ---- they call for backup the longer you stay loose ---- */
+  chaseT += dt;
+  if (backupSent < COP.BACKUP_MAX && chaseT >= COP.BACKUP_AT * (backupSent + 1)) {
+    backupSent++;
+    const c = makeCop(player.pos.x + rand(-9, 9), player.pos.z + rand(-9, 9));
+    c.phase = 'chase';
+    sfx.err();
+    toast('THEY CALLED IT IN', 'ANOTHER OFFICER ON THE FLOOR', '#ff5a6a', 2.8);
   }
 
   /* ---- the chase ---- */
@@ -9492,12 +9654,22 @@ function frame(now) {
       if (keys.BracketLeft_p)  { keys.BracketLeft_p  = false; ordCycle(-1); }
     }
     const armedSpec = state.armed ? ORD_BY_KEY[state.armed] : null;
-    if (armedSpec && player.ghost <= 0) {
+    const showArmed = armedSpec && player.ghost <= 0;
+    if (showArmed) {
+      const hex = '#' + armedSpec.col.toString(16).padStart(6, '0');
       ui.armed.classList.remove('hide');
-      ui.armed.innerHTML = `<b style="color:#${armedSpec.col.toString(16).padStart(6,'0')}">` +
+      ui.armed.innerHTML = `<b style="color:${hex}">` +
         `${armedSpec.name} ×${ordCount(armedSpec.key)}</b>` +
         `<span>G throw &nbsp;·&nbsp; [ ] switch</span>`;
-    } else ui.armed.classList.add('hide');
+      /* the crosshair itself turns into a throwing sight in the ordnance's colour */
+      ui.reticle.classList.add('armed');
+      ui.reticle.style.color = hex;
+      ui.ammo.textContent = '×' + ordCount(armedSpec.key);
+    } else {
+      ui.armed.classList.add('hide');
+      ui.reticle.classList.remove('armed');
+      ui.reticle.style.color = '';
+    }
 
     if (toastTimer > 0) {
       toastTimer -= dt;
