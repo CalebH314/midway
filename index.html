@@ -76,6 +76,33 @@ canvas#view{position:fixed;inset:0;display:block}
 #zone{position:absolute;left:22px;top:18px;font-size:12px;letter-spacing:3.5px;font-weight:800;
   text-transform:uppercase;opacity:.5;text-shadow:0 2px 10px #000}
 
+/* sound / pause / quit controls, tucked under the credit card in the corner */
+#ctrls{position:absolute;right:22px;top:64px;display:flex;gap:7px;pointer-events:auto}
+#ctrls button{background:rgba(8,4,20,.72);border:1px solid rgba(255,255,255,.2);
+  border-radius:9px;color:#fff;font:inherit;font-size:11px;font-weight:900;
+  letter-spacing:1.4px;padding:6px 10px;cursor:pointer;
+  transition:background .12s,border-color .12s,opacity .12s}
+#ctrls button:hover{background:rgba(255,255,255,.14);border-color:#fff}
+#ctrls button.off{opacity:.5}
+#ctrls #quitBtn{border-color:rgba(255,90,106,.5);color:#ff8a95}
+#ctrls #quitBtn:hover{background:rgba(255,47,79,.22);border-color:#ff5a6a}
+
+/* the pause screen */
+#paused{position:fixed;inset:0;z-index:55;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;text-align:center;
+  background:rgba(6,3,16,.82);backdrop-filter:blur(4px)}
+#paused.hide{display:none}
+#paused h1{font-size:clamp(38px,9vw,86px);font-weight:900;letter-spacing:12px;
+  color:#2fe0ff;text-shadow:0 0 34px rgba(47,224,255,.55)}
+#paused p{margin-top:16px;font-size:13px;letter-spacing:3px;opacity:.65}
+#paused .row{margin-top:26px;display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+#paused button{background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.28);
+  border-radius:12px;color:#fff;font:inherit;font-size:14px;font-weight:900;
+  letter-spacing:2px;padding:12px 24px;cursor:pointer}
+#paused button:hover{background:rgba(255,255,255,.16);border-color:#fff}
+#paused button.danger{border-color:rgba(255,90,106,.55);color:#ff8a95}
+#paused button.danger:hover{background:rgba(255,47,79,.22);border-color:#ff5a6a}
+
 /* being a ghost drains every colour out of the world for the duration */
 canvas#view.ghosted{filter:grayscale(1) contrast(1.15) brightness(.92)}
 #ghost{position:absolute;left:50%;top:12%;transform:translateX(-50%);text-align:center;
@@ -263,6 +290,12 @@ canvas#view.ghosted{filter:grayscale(1) contrast(1.15) brightness(.92)}
     <div class="chip tix"><span class="ic">🎟️</span><b id="uiTix">0</b></div>
   </div>
   <div id="reticle"><i class="cross"></i><i class="ammo"></i></div>
+  <div id="ctrls">
+    <button id="soundBtn" title="Mute / unmute (M)">🔊 SOUND</button>
+    <button id="viewBtn"  title="First / third person (V)">👁 1ST</button>
+    <button id="pauseBtn" title="Pause (P)">⏸ PAUSE</button>
+    <button id="quitBtn"  title="Save and leave">⏻ QUIT</button>
+  </div>
   <div id="prompt" class="hide"></div>
   <div id="toast" class="off"></div>
   <div id="gtitle" class="hide"><h2></h2><p></p></div>
@@ -287,6 +320,16 @@ canvas#view.ghosted{filter:grayscale(1) contrast(1.15) brightness(.92)}
     <div class="line"></div>
     <div id="chatOpts"></div>
     <div class="cue"></div>
+  </div>
+</div>
+
+<div id="paused" class="hide">
+  <h1>PAUSED</h1>
+  <p>the floor is holding its breath</p>
+  <div class="row">
+    <button id="resumeBtn">RESUME</button>
+    <button id="pauseSoundBtn">SOUND: ON</button>
+    <button id="pauseQuitBtn" class="danger">QUIT</button>
   </div>
 </div>
 
@@ -324,6 +367,8 @@ canvas#view.ghosted{filter:grayscale(1) contrast(1.15) brightness(.92)}
       <div><b>Click</b> Action</div><div><b>Esc</b> Free cursor</div>
       <div><b>G</b> Throw explosive</div><div><b>[ ]</b> Switch explosive</div>
       <div><b>1–4</b> Reply in conversation</div><div><b>Tickets</b> buy credits &amp; ordnance</div>
+      <div><b>P</b> Pause</div><div><b>M</b> Mute sound</div>
+      <div><b>V</b> 1st / 3rd person</div><div><b>Esc</b> Free cursor</div>
     </div>
     <div id="bar"><i></i></div>
     <div id="bootmsg">Building the floor…</div>
@@ -491,7 +536,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.06;
+renderer.toneMappingExposure = 1.22;
 renderer.shadowMap.enabled = false;
 
 const scene = new THREE.Scene();
@@ -507,10 +552,10 @@ addEventListener('resize', () => {
 
 /* An arcade is a dark room lit by its own signage. Keep real lights few and cheap;
    everything else is emissive + additive glow sprites. */
-scene.add(new THREE.HemisphereLight(0x4a3f7a, 0x120a20, .55));
-const ambient = new THREE.AmbientLight(0xffffff, .16); scene.add(ambient);
+scene.add(new THREE.HemisphereLight(0x6a5c9a, 0x1a1030, .78));
+const ambient = new THREE.AmbientLight(0xffffff, .30); scene.add(ambient);
 
-const keyLight = new THREE.DirectionalLight(0xbfaaff, .35);
+const keyLight = new THREE.DirectionalLight(0xbfaaff, .52);
 keyLight.position.set(-18, 30, 16);
 keyLight.shadow.mapSize.set(2048, 2048);
 keyLight.shadow.camera.left = -50; keyLight.shadow.camera.right = 50;
@@ -534,6 +579,7 @@ const player = {
   onGround: true,
   bob: 0, bobAmt: 0,
   ghost: 0,            // seconds left as a ghost after being caught in a blast
+  view: 'first', gait: 0, bodyMesh: null,
   /* camera control is handed to a minigame while docked */
   mode: 'walk',                 // 'walk' | 'dock'
   dock: { from: new THREE.Vector3(), to: new THREE.Vector3(),
@@ -656,7 +702,10 @@ function groundAt(p) {
 }
 
 function updatePlayer(dt) {
-  if (player.mode === 'dock') { updateDockCamera(dt); return; }
+  if (player.mode === 'dock') {
+    if (player.bodyMesh) player.bodyMesh.visible = false;
+    updateDockCamera(dt); return;
+  }
   applyLook();
 
   const sprint = keys.ShiftLeft || keys.ShiftRight;
@@ -695,12 +744,84 @@ function updatePlayer(dt) {
   player.bobAmt = damp(player.bobAmt, player.onGround ? Math.min(spd / 6, 1) : 0, 9, dt);
   player.bob += dt * spd * 1.9;
 
-  camera.position.set(
-    player.pos.x,
-    player.pos.y + player.height + Math.sin(player.bob * 2) * .032 * player.bobAmt,
-    player.pos.z);
-  camera.rotation.set(player.pitch, player.yaw, Math.sin(player.bob) * .011 * player.bobAmt, 'YXZ');
+  const eyeY = player.pos.y + player.height + Math.sin(player.bob * 2) * .032 * player.bobAmt;
+
+  if (player.view === 'third') {
+    /* a body to actually look at, walked with the same cycle the crowd uses */
+    const b = playerBody();
+    b.visible = true;
+    b.position.set(player.pos.x, player.pos.y, player.pos.z);
+    b.rotation.y = player.yaw + Math.PI;      // the rig faces +Z, the player faces -Z
+    const ud = b.userData;
+    player.gait = (player.gait || 0) + dt * spd * 2.6;
+    const swing = spd > .15 ? Math.sin(player.gait) * .6 : 0;
+    ud.legs[0].rotation.x =  swing; ud.legs[1].rotation.x = -swing;
+    ud.arms[0].rotation.x = -swing * .8; ud.arms[1].rotation.x = swing * .8;
+    ud.head.rotation.x = clamp(-player.pitch, -.5, .5);
+
+    /* Boom arm behind the shoulder, pulled in if the room is in the way. The test
+       has to be run on the FINAL camera position — shoulder offset included —
+       or the offset can push a "clear" position straight back into a wall. */
+    const d = lookDir(true);
+    const target = V3(player.pos.x, eyeY + .18, player.pos.z);
+    const ox = CAM3.side * Math.cos(player.yaw), oz = -CAM3.side * Math.sin(player.yaw);
+    const at = (step, sideAmt) => V3(
+      target.x - d.x * step + ox * sideAmt,
+      target.y - d.y * step + .1,
+      target.z - d.z * step + oz * sideAmt);
+    let placed = null;
+    for (let step = CAM3.dist; step >= .5; step -= .2) {
+      let c = at(step, 1);
+      if (!camBlocked(c.x, c.y, c.z)) { placed = c; break; }
+      c = at(step, 0);                       // try again straight behind, no offset
+      if (!camBlocked(c.x, c.y, c.z)) { placed = c; break; }
+    }
+    /* nowhere behind them is clear (jammed in a corner) — sit on the eyes instead */
+    camera.position.copy(placed || V3(player.pos.x, eyeY, player.pos.z));
+    if (!placed && player.bodyMesh) player.bodyMesh.visible = false;
+    camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+  } else {
+    if (player.bodyMesh) player.bodyMesh.visible = false;
+    camera.position.set(player.pos.x, eyeY, player.pos.z);
+    camera.rotation.set(player.pitch, player.yaw,
+                        Math.sin(player.bob) * .011 * player.bobAmt, 'YXZ');
+  }
 }
+
+/* ---- third-person rig ------------------------------------------------------------ */
+const CAM3 = { dist: 3.1, side: .45 };
+
+/** the player's own body, built lazily and only ever needed in third person */
+function playerBody() {
+  if (!player.bodyMesh) {
+    player.bodyMesh = makePerson({
+      skin: 0xe8c8a8, shirt: 0x2fe0ff, pants: 0x222a3e, hair: 0x2a1a10,
+      hair_style: 'crop', eye: 0x2a4a6a, lip: 0xb85f66
+    });
+    world.add(player.bodyMesh);
+  }
+  return player.bodyMesh;
+}
+
+/** would the camera be inside the geometry here? keeps the boom out of walls */
+function camBlocked(x, y, z) {
+  if (y < .25) return true;
+  for (const s of solids) {
+    if (x < s.x0 - .2 || x > s.x1 + .2 || z < s.z0 - .2 || z > s.z1 + .2) continue;
+    if (!s.top || y <= s.top + .2) return true;
+  }
+  return false;
+}
+
+function setView(v) {
+  player.view = v;
+  state.view = v;
+  saveProgress();
+  if (v === 'first' && player.bodyMesh) player.bodyMesh.visible = false;
+  ui.viewBtn.textContent = v === 'third' ? '🎥 3RD' : '👁 1ST';
+  toast(v === 'third' ? 'THIRD PERSON' : 'FIRST PERSON', '', '#2fe0ff', 1.2);
+}
+function toggleView() { setView(player.view === 'third' ? 'first' : 'third'); }
 
 /* ---- docking: fly the camera to a game's play position and hand over control ----- */
 function dockTo(pos, lookAt, dur = .8) {
@@ -863,7 +984,7 @@ for (const [lx, lz, col] of [
   [-16,  5, 0xff6ad0], [ -7,  7, 0x6ad0ff], [-18, -6, 0xffc46a],
   [ -8, -3, 0x7cff9a], [  3, -6, 0xff7c6a], [  7,  3, 0x6affd0],
   [ 12, -2, 0x2fe0ff], [  1, 12, 0xff2f8e]
-]) midwayLights.push(fill(col, 6.5, 15, lx, 3.4, lz));
+]) midwayLights.push(fill(col, 8.5, 17, lx, 3.4, lz));
 
 /* neon coving that runs the length of both long walls — cheap, and it gives the room
    an edge to read against instead of the walls just fading to black */
@@ -1591,7 +1712,7 @@ function saveProgress() {
       totalSpent: state.totalSpent, totalWon: state.totalWon, plays: state.plays,
       prizes: state.prizes || [],
       arms: state.arms || {}, armed: state.armed || null,
-      bankSeen: state.bankSeen || 0
+      bankSeen: state.bankSeen || 0, muted: !!state.muted, view: state.view || 'first'
     }));
   } catch (e) { /* private browsing / storage disabled — play on without saving */ }
 }
@@ -1610,6 +1731,8 @@ function loadProgress() {
     if (s.arms && typeof s.arms === 'object') state.arms = s.arms;
     if (typeof s.armed === 'string') state.armed = s.armed;
     if (typeof s.bankSeen === 'number') state.bankSeen = s.bankSeen;
+    if (typeof s.muted === 'boolean') state.muted = s.muted;
+    if (s.view === 'first' || s.view === 'third') state.view = s.view;
     return true;
   } catch (e) { return false; }
 }
@@ -1689,6 +1812,15 @@ const ui = {
   wantedT:  document.getElementById('wantedT'),
   armed:    document.getElementById('armed'),
   busted:   document.getElementById('busted'),
+  ctrls:    document.getElementById('ctrls'),
+  soundBtn: document.getElementById('soundBtn'),
+  pauseBtn: document.getElementById('pauseBtn'),
+  viewBtn:  document.getElementById('viewBtn'),
+  quitBtn:  document.getElementById('quitBtn'),
+  paused:   document.getElementById('paused'),
+  resumeBtn: document.getElementById('resumeBtn'),
+  pauseSoundBtn: document.getElementById('pauseSoundBtn'),
+  pauseQuitBtn: document.getElementById('pauseQuitBtn'),
   copline:  document.getElementById('copline'),
   coplineWho:  document.querySelector('#copline .who'),
   coplineText: document.querySelector('#copline .txt'),
@@ -1826,10 +1958,13 @@ function exitGame() {
 /* Small WebAudio synth — an arcade is defined as much by its noise as its light. */
 const sfx = (() => {
   let ac = null, master = null;
+  let muted = false;
+  const LEVEL = .3;
   function ctx() {
     if (!ac) {
       ac = new (window.AudioContext || window.webkitAudioContext)();
-      master = ac.createGain(); master.gain.value = .3; master.connect(ac.destination);
+      master = ac.createGain(); master.gain.value = muted ? 0 : LEVEL;
+      master.connect(ac.destination);
     }
     if (ac.state === 'suspended') ac.resume();
     return ac;
@@ -1872,7 +2007,17 @@ const sfx = (() => {
     whoosh()    { noise(.3, .12, 500); },
     beep(f=880) { tone(f, .06, 'square', .18); },
     err()       { tone(200, .18, 'square', .2); tone(150, .22, 'square', .2, null, .18); },
-    motor()     { noise(.35, .04, 180); }
+    motor()     { noise(.35, .04, 180); },
+    /* muting has to survive the audio graph not existing yet — nothing is built
+       until the first sound plays, so the flag is the source of truth and the
+       gain node is brought into line whenever it does exist */
+    isMuted()   { return muted; },
+    setMuted(on) {
+      muted = !!on;
+      if (master) master.gain.value = muted ? 0 : LEVEL;
+      return muted;
+    },
+    toggleMute() { return this.setMuted(!muted); }
   };
 })();
 
@@ -8554,7 +8699,12 @@ const CROWD = {
   shirt: [0xff2f8e, 0x2fe0ff, 0x7cff5a, 0xffd24a, 0xb46bff, 0xff6a2f, 0xf4f4f8,
           0x2f5fff, 0xff3b30, 0x1fd4a8, 0xff8fc4, 0x9a6bff],
   pants: [0x2a2f45, 0x1a1f2e, 0x3a2a5a, 0x4a3a2a, 0x22303a, 0x35204a],
-  hair:  [0x1a1208, 0x3a2410, 0x6a4a20, 0xa8762f, 0x141018, 0x7a3a2a, 0xd8c88a]
+  hair:  [0x1a1208, 0x3a2410, 0x6a4a20, 0xa8762f, 0x141018, 0x7a3a2a, 0xd8c88a,
+          0x8a2f4a, 0x2a3a6a, 0x5a5a62],
+  /* five cuts, so the floor isn't a room of identical heads */
+  cuts:  ['bob', 'long', 'ponytail', 'bun', 'crop'],
+  eye:   [0x3a2a1a, 0x2a4a6a, 0x2a5a3a, 0x4a3a2a, 0x1a1a24],
+  lip:   [0xc4626a, 0xa8525a, 0xd47a80, 0x8a4048, 0xb85f66]
 };
 
 const crowd = [];
@@ -8592,9 +8742,52 @@ function makePerson(palette) {
   const head = new THREE.Group(); head.position.set(0, 1.34, 0); g.add(head);
   head.add(cyl(.055, .09, 0, .03, 0, skin, 8));          // neck
   head.add(sph(.115, 0, .18, 0, skin));
-  head.add(sph(.118, 0, .205, -.012, hair));
-  head.add(sph(.028, -.045, .175, .095, M(0x14121c, { r: .3 })));
-  head.add(sph(.028,  .045, .175, .095, M(0x14121c, { r: .3 })));
+
+  /* ---- hair -------------------------------------------------------------------
+     Everyone used to wear the same single sphere pushed back a bit, which read as
+     a swim cap. There are five cuts now — a bob, a long fall past the shoulders, a
+     ponytail, a bun, and a short crop — built from a scalp plus actual volume so
+     they catch the light and read as hair from across the room. */
+  const cut = palette.hair_style;
+  head.add(sph(.121, 0, .208, -.008, hair));             // scalp on every style
+  if (cut === 'bob') {
+    for (const sx of [-1, 1]) {
+      const side = sph(.072, sx * .088, .155, -.012, hair);
+      side.scale.set(.85, 1.5, 1.05); head.add(side);
+    }
+    const back = sph(.10, 0, .145, -.055, hair); back.scale.set(1.05, 1.35, .85); head.add(back);
+    head.add(box(.19, .045, .07, 0, .243, .062, hair));  // fringe across the brow
+  } else if (cut === 'long') {
+    for (const sx of [-1, 1]) {
+      const fall = sph(.075, sx * .092, .06, -.02, hair);
+      fall.scale.set(.8, 2.7, 1.0); head.add(fall);
+    }
+    const back = sph(.105, 0, .03, -.07, hair); back.scale.set(1.1, 3.0, .8); head.add(back);
+    head.add(box(.2, .05, .07, 0, .245, .06, hair));
+  } else if (cut === 'ponytail') {
+    head.add(box(.2, .05, .07, 0, .245, .055, hair));
+    const tie = sph(.05, 0, .18, -.115, hair); head.add(tie);
+    const tail = sph(.058, 0, .05, -.155, hair); tail.scale.set(.85, 2.2, .9); head.add(tail);
+  } else if (cut === 'bun') {
+    head.add(sph(.062, 0, .30, -.055, hair));            // the bun itself
+    head.add(box(.19, .04, .07, 0, .246, .058, hair));
+    for (const sx of [-1, 1]) head.add(sph(.03, sx * .105, .175, .01, hair));
+  } else {                                               // short crop
+    head.add(sph(.118, 0, .215, -.02, hair));
+    for (const sx of [-1, 1]) head.add(sph(.042, sx * .1, .19, -.01, hair));
+  }
+
+  /* face: eyes with a catchlight, brows, and a mouth — enough to read as a face */
+  const eyeW = M(0xf6f2ee, { r: .3 });
+  const iris = M(palette.eye, { r: .25, e: palette.eye, ei: .18 });
+  for (const sx of [-1, 1]) {
+    const e = sph(.030, sx * .045, .178, .092, eyeW); e.scale.set(1, .82, .7); head.add(e);
+    head.add(sph(.016, sx * .048, .176, .108, iris));
+    head.add(box(.042, .009, .012, sx * .046, .213, .1, hair));   // brow
+  }
+  head.add(box(.05, .012, .014, 0, .132, .1, M(palette.lip, { r: .45 })));   // mouth
+  head.add(sph(.016, 0, .158, .108, skin));                                  // nose
+
   g.userData = { legs, arms, head };
   return g;
 }
@@ -8668,7 +8861,8 @@ for (let i = 0; i < CROWD.N; i++) {
   const shirtCol = pick(CROWD.shirt);
   const g = makePerson({
     skin: pick(CROWD.skin), shirt: shirtCol,
-    pants: pick(CROWD.pants), hair: pick(CROWD.hair)
+    pants: pick(CROWD.pants), hair: pick(CROWD.hair),
+    hair_style: pick(CROWD.cuts), eye: pick(CROWD.eye), lip: pick(CROWD.lip)
   });
   const start = pick(CROWD_WAYPOINTS);
   const p = {
@@ -9289,7 +9483,9 @@ function copName() {
 /** dress a crowd person as an officer — same rig, different palette plus a cap */
 function makeCop(x, z) {
   const g = makePerson({ skin: pick(CROWD.skin), shirt: 0x1a3a7a,
-                         pants: 0x14203a, hair: 0x14121c });
+                         pants: 0x14203a, hair: 0x14121c,
+                         hair_style: pick(['crop', 'bun', 'ponytail']),
+                         eye: pick(CROWD.eye), lip: pick(CROWD.lip) });
   /* cap + hi-vis rig so they read as police at a glance across a dark room */
   const head = g.userData.head;
   head.add(cyl(.105, .055, 0, .26, 0, M(0x0e1730, { r: .5 }), 12));
@@ -9688,9 +9884,66 @@ function updateAmbient(dt) {
   /* the house grid pulses gently out of phase with itself, so the floor never
      sits at one flat brightness the way a static rig does */
   for (let i = 0; i < midwayLights.length; i++)
-    midwayLights[i].intensity = 6.5 + Math.sin(clock * 1.1 + i * 1.3) * 2.2;
-  ambient.intensity = .16 + Math.sin(clock * 1.7) * .012;
+    midwayLights[i].intensity = 8.5 + Math.sin(clock * 1.1 + i * 1.3) * 2.2;
+  ambient.intensity = .30 + Math.sin(clock * 1.7) * .012;
 }
+
+/* ---- sound, pause and quit -------------------------------------------------------
+   Pause freezes every system that advances the world — including the playtime
+   limiter, which should not burn down while you are stood on a pause screen. */
+let paused = false, everEntered = false;
+
+function syncSoundUI() {
+  const on = !sfx.isMuted();
+  ui.soundBtn.textContent = on ? '🔊 SOUND' : '🔇 MUTED';
+  ui.soundBtn.classList.toggle('off', !on);
+  ui.pauseSoundBtn.textContent = 'SOUND: ' + (on ? 'ON' : 'OFF');
+}
+function toggleSound() {
+  const muted = sfx.toggleMute();
+  state.muted = muted;
+  saveProgress();
+  syncSoundUI();
+  if (!muted) sfx.beep(880);            // a blip so you know it came back
+  toast(muted ? 'SOUND OFF' : 'SOUND ON', '', '#2fe0ff', 1.2);
+}
+
+function setPaused(on) {
+  if (!started || paused === on) return;
+  paused = on;
+  ui.paused.classList.toggle('hide', !on);
+  if (on) {
+    setPower(null);
+    if (document.pointerLockElement) document.exitPointerLock();
+    saveProgress();
+  } else canvas.requestPointerLock();
+}
+
+/** leave the floor: save everything and go back to the front door */
+function quitToMenu() {
+  if (!started || grassLocked) return;   // the lockout is not something you quit out of
+  if (active) exitGame();
+  if (chat) endChat();
+  paused = false;
+  started = false;
+  setPower(null);
+  saveProgress(); grassSave();
+  ui.paused.classList.add('hide');
+  ui.hud.classList.add('hide');
+  if (document.pointerLockElement) document.exitPointerLock();
+  document.getElementById('boot').classList.remove('hide');
+  document.getElementById('go').textContent = 'BACK IN';
+}
+
+ui.soundBtn.addEventListener('click', toggleSound);
+ui.pauseSoundBtn.addEventListener('click', toggleSound);
+ui.viewBtn.addEventListener('click', toggleView);
+ui.pauseBtn.addEventListener('click', () => setPaused(true));
+ui.resumeBtn.addEventListener('click', () => setPaused(false));
+ui.quitBtn.addEventListener('click', quitToMenu);
+ui.pauseQuitBtn.addEventListener('click', quitToMenu);
+sfx.setMuted(!!state.muted);
+syncSoundUI();
 
 /* ---- main loop ----------------------------------------------------------------- */
 let started = false, lastT = performance.now();
@@ -9698,6 +9951,23 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.05, (now - lastT) / 1000);
   lastT = now;
+
+  /* P and M work whenever you're on the floor, pause screen included */
+  if (started) {
+    if (keys.KeyP_p) { keys.KeyP_p = false; setPaused(!paused); }
+    if (keys.KeyM_p) { keys.KeyM_p = false; toggleSound(); }
+    if (keys.KeyV_p) { keys.KeyV_p = false; toggleView(); }
+  }
+
+  /* a paused world advances nothing — not the crowd, not the games, and not the
+     playtime limiter, which would otherwise tick down while you're stood still */
+  if (paused) {
+    renderer.render(scene, camera);
+    mouse.dx = 0; mouse.dy = 0; mouse.wheel = 0;
+    mouse.clicked = false; mouse.released = false;
+    for (const k in keys) if (k.endsWith('_p')) keys[k] = false;
+    return;
+  }
 
   grassTick(dt);
 
@@ -9805,11 +10075,19 @@ requestAnimationFrame(frame);
   go.addEventListener('click', () => {
     document.getElementById('boot').classList.add('hide');
     ui.hud.classList.remove('hide');
-    if (!hadSave) state.credits = 40;   // returning players keep their saved balance
+    /* the starting float is a one-off. Quitting and coming back in the same
+       session must not top you up again. */
+    const firstEntry = !everEntered;
+    if (firstEntry && !hadSave) state.credits = 40;
+    everEntered = true;
     syncCard();
     sfx.init();
-    started = true;
+    sfx.setMuted(!!state.muted);        // honour the saved preference
+    syncSoundUI();
+    setView(state.view || 'first');
+    started = true; paused = false;
     canvas.requestPointerLock();
+    if (!firstEntry) return;            // no welcome banner on the way back in
     setTimeout(() => {
       if (hadSave) toast('WELCOME BACK', `${state.credits} CREDITS · ${state.tickets} TICKETS ON HAND`, '#ffd24a', 3.6);
       else toast('WELCOME TO THE MIDWAY',
